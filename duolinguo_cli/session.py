@@ -6,7 +6,7 @@ import random
 import sqlite3
 from dataclasses import dataclass, field
 
-from . import config, db, display, gamify, quiz, srs
+from . import config, db, display, gamify, quiz, srs, stats
 
 
 class QuitSession(Exception):
@@ -235,8 +235,9 @@ def run_session(
     result = SessionResult(
         book_slug=book["slug"], book_name=book["name"], mode=mode, goal=gamify.get_goal(conn)
     )
-    # 本批从四类题型中随机抽 2 种（批间轮换，长期覆盖各类题型）
-    chosen_types = rng.sample(list(quiz.WEIGHTS), k=2)
+    # 本批题型：按近期正确率自适应抽 2 种（ZPD——吃力偏识别题、游刃有余偏产出题）
+    accuracy = stats.recent_accuracy(conn)
+    chosen_types = quiz.sample_type_pair(quiz.adaptive_type_weights(accuracy), rng)
     result.types = chosen_types
 
     queue = compose_queue(conn, book["id"], today, count, mode, rng=rng)

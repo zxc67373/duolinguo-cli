@@ -438,3 +438,44 @@ def test_senses_no_space_pos_boundary():
     assert s2[0].startswith("vt.")
     assert s2[1].startswith("a.")
     assert not any(s.strip() == "vi." for s in s2)  # 孤词性残片被丢弃
+
+
+# ---------------------------------------------------------------- 自适应题型
+
+
+def test_adaptive_type_weights():
+    """低正确率偏识别题、高正确率偏产出题、无样本均衡。"""
+    eq = quiz.adaptive_type_weights(None)
+    assert len({round(w, 4) for w in eq.values()}) == 1  # 均衡
+
+    struggling = quiz.adaptive_type_weights(0.4)
+    assert sum(struggling[t] for t in quiz.EASY_TYPES) > sum(
+        struggling[t] for t in quiz.HARD_TYPES
+    )
+
+    cruising = quiz.adaptive_type_weights(0.95)
+    assert sum(cruising[t] for t in quiz.HARD_TYPES) > sum(
+        cruising[t] for t in quiz.EASY_TYPES
+    )
+
+
+def test_sample_type_pair_adaptive_distribution():
+    """吃力时抽中的题型对大概率含识别题；强时大概率含产出题。"""
+    rng = random.Random(7)
+    struggling = quiz.adaptive_type_weights(0.4)
+    easy_hit = sum(
+        1
+        for _ in range(500)
+        if set(quiz.sample_type_pair(struggling, rng)) & set(quiz.EASY_TYPES)
+    )
+    assert easy_hit >= 450  # ≥90%
+    cruising = quiz.adaptive_type_weights(0.95)
+    hard_hit = sum(
+        1
+        for _ in range(500)
+        if set(quiz.sample_type_pair(cruising, rng)) & set(quiz.HARD_TYPES)
+    )
+    assert hard_hit >= 450
+    # 题对永远 2 种不重复
+    pair = quiz.sample_type_pair(quiz.adaptive_type_weights(None), rng)
+    assert len(pair) == 2 and len(set(pair)) == 2

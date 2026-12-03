@@ -639,3 +639,27 @@ def test_run_until_goal_quit_stops(conn, sample_book, scripted):
         conn, sample_book, input_fn=scripted.input_fn, rng=random.Random(1)
     )
     assert last is not None and last.quit_early is True
+
+
+def test_session_type_pair_adapts_to_accuracy(conn, sample_book, scripted):
+    """近期全答错 → 本批题型对更可能含识别题（adaptive 生效）。"""
+    words = db.fetch_new(conn, sample_book["id"], 8)
+    for _ in range(3):  # 造 24 条错题日志（准确率 0，超过 min_samples=10）
+        for w in words:
+            db.add_review_log(conn, w["id"], "2026-11-12 10:00:00", "spelling", False, "x")
+    conn.commit()
+    from duolinguo_cli.stats import recent_accuracy
+
+    assert recent_accuracy(conn) == 0.0
+    easy_hits = 0
+    for seed in range(20):
+        scripted.script = ["q"]
+        result = session.run_session(
+            conn, sample_book, count=2, rng=random.Random(seed),
+            input_fn=scripted.input_fn,
+        )
+        from duolinguo_cli import quiz as qz
+
+        if set(result.types) & set(qz.EASY_TYPES):
+            easy_hits += 1
+    assert easy_hits >= 17  # 20 次里至少 85% 含识别题

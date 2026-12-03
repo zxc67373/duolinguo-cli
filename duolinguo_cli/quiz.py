@@ -17,6 +17,47 @@ WEIGHTS = {MCQ_EN2ZH: 0.25, MCQ_ZH2EN: 0.25, SPELLING: 0.25, CLOZE: 0.25}
 
 DISTRACTOR_COUNT = 3  # 选择题干扰项数量
 
+# 难度分档：识别题（易）vs 产出题（难），自适应配比用
+EASY_TYPES = (MCQ_EN2ZH, MCQ_ZH2EN)
+HARD_TYPES = (CLOZE, SPELLING)
+
+
+def adaptive_type_weights(accuracy: float | None) -> dict[str, float]:
+    """按近期正确率调题型权重（ZPD 自适应，样本不足时返回均衡权重）。
+
+    - accuracy < 0.6（吃力）：偏识别题（英译中/中译英），少出拼写/填空
+    - accuracy > 0.85（游刃有余）：偏产出题，推推进阶
+    - accuracy 为 None（样本少）→ 均衡
+    """
+    weights = dict(WEIGHTS)
+    if accuracy is None:
+        return weights
+    if accuracy < 0.6:
+        boost = min(1.0, (0.6 - accuracy) * 2.0)
+        for t in HARD_TYPES:
+            weights[t] *= 1 - 0.6 * boost
+        for t in EASY_TYPES:
+            weights[t] *= 1 + 0.6 * boost
+    elif accuracy > 0.85:
+        boost = min(1.0, (accuracy - 0.85) * 5.0)
+        for t in EASY_TYPES:
+            weights[t] *= 1 - 0.5 * boost
+        for t in HARD_TYPES:
+            weights[t] *= 1 + 0.5 * boost
+    return weights
+
+
+def sample_type_pair(
+    weights: dict[str, float], rng: random.Random | None = None
+) -> list[str]:
+    """按权重无放回抽 2 种题型（本批出题类型）。"""
+    rng = rng or random
+    types = list(weights)
+    first = rng.choices(types, weights=[weights[t] for t in types], k=1)[0]
+    rest = [t for t in types if t != first]
+    second = rng.choices(rest, weights=[weights[t] for t in rest], k=1)[0]
+    return [first, second]
+
 
 @dataclass
 class Question:

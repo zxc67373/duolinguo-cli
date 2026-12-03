@@ -80,3 +80,20 @@ def recent_daily(conn: sqlite3.Connection, days: int = 14) -> list[dict]:
         "SELECT * FROM daily_stats ORDER BY date DESC LIMIT ?", (days,)
     ).fetchall()
     return [dict(r) for r in reversed(rows)]
+
+
+def recent_accuracy(
+    conn: sqlite3.Connection, limit: int = 30, min_samples: int = 10
+) -> float | None:
+    """最近 N 次作答的正确率（样本不足返回 None，供自适应难度判断）。"""
+    row = conn.execute(
+        """
+        SELECT COUNT(*) AS n, COALESCE(SUM(correct), 0) AS c
+        FROM (SELECT correct FROM review_log ORDER BY id DESC LIMIT ?)
+        """,
+        (limit,),
+    ).fetchone()
+    n = row["n"] or 0
+    if n < min_samples:
+        return None
+    return row["c"] / n
