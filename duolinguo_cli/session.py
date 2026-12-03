@@ -42,7 +42,7 @@ def compose_queue(
     book_id: int,
     today: str,
     count: int,
-    mode: str = "learn",
+    mode: str = config.MODE_LEARN,
     rng: random.Random | None = None,
 ) -> list[tuple[sqlite3.Row, bool]]:
     """编排学习队列，返回 [(词条行, 是否新词), ...]。
@@ -53,10 +53,10 @@ def compose_queue(
     - review：只要到期复习词；
     - wrong：错题本专项重练（按错次降序）。
     """
-    if mode == "review":
+    if mode == config.MODE_REVIEW:
         due = db.fetch_due(conn, book_id, today, count)
         return [(row, False) for row in due]
-    if mode == "wrong":
+    if mode == config.MODE_WRONG:
         return [(row, False) for row in db.fetch_wrong_words(conn, book_id, count)]
 
     rng = rng or random.Random()
@@ -217,7 +217,7 @@ def run_session(
     book: sqlite3.Row,
     *,
     count: int = config.DEFAULT_SESSION_COUNT,
-    mode: str = "learn",
+    mode: str = config.MODE_LEARN,
     goal: int | None = None,
     input_fn=input,
     rng: random.Random | None = None,
@@ -361,3 +361,44 @@ def run_session(
     result.unit = gamify.current_unit(conn, book["id"])
     display.print_summary(result)
     return result
+
+
+def run_until_goal(
+    conn: sqlite3.Connection,
+    book: sqlite3.Row,
+    *,
+    mode: str = config.MODE_LEARN,
+    input_fn=input,
+    rng: random.Random | None = None,
+) -> SessionResult | None:
+    """连续出题直到达成每日目标：达标 / 无题可出 / q 退出才停。
+
+    - 每批最多 DEFAULT_SESSION_COUNT 题；未达标时下一批按剩余量出题
+    - 已达标后再调用仍会加练一批（返回该批结果）
+    返回最后一批的 SessionResult（无书结果为 None 由调用方处理）。
+    """
+    last: SessionResult | None = None
+    while True:
+        today = db.today_str()
+        goal = gamify.get_goal(conn)
+        done = gamify.words_done_today(conn, today)
+        remaining = goal - done
+        count = (
+            min(config.DEFAULT_SESSION_COUNT, remaining)
+            if remaining > 0
+            else config.DEFAULT_SESSION_COUNT
+        )
+        last = run_session(
+            conn, book, mode=mode, count=count, input_fn=input_fn, rng=rng
+        )
+        if last.quit_early:
+            break  # 用户主动退出，不再继续
+        done = gamify.words_done_today(conn, db.today_str())
+        if done >= gamify.get_goal(conn):
+            break  # 目标达成
+        if last.queued == 0:
+            break  # 没题可出（词书学完 / 无到期词 / 无错题）
+        display.console.print(
+            f"[dim]目标还差 {gamify.get_goal(conn) - done} 词，继续下一批…[/]"
+        )
+    return last

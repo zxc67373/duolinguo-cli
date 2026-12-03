@@ -46,7 +46,8 @@ duolinguo  高中核心词 · 关卡 1 · 连胜 3 天 · XP 120 · 今日 █�
 ### 子命令（可选，便于脚本/别名）
 
 ```bash
-duolinguo learn --count 10      # 直接开学，跳过菜单
+duolinguo learn --count 10      # 直接开单批，跳过菜单
+duolinguo learn --until-goal    # 连批到达标（菜单「1」同款语义）
 duolinguo learn --book cet6_core
 duolinguo review                # 只复习
 duolinguo stats                 # 统计：临近遗忘 TOP、到期预报、近 14 天正确率
@@ -138,6 +139,10 @@ duolinguo config current_book cet4_core
 **数据质量**：全词库经审计修订——无中文释义条目已全部补全（16 处手写订正，含错位/错字，如 `suit` 的「起拆」→「诉讼」）、跨词书回填音标 320+14 条、日常英语 47 个手写双语例句。词条修订通过内容指纹自动同步进库（词/关卡/音标/释义/例句任一变化即触发）。
 
 **例句**来自两部分：[mahavivo/english-dictionary](https://github.com/mahavivo/english-dictionary) 的剑桥高阶学习词典（CALD.txt，英汉双语）+ **模型为缺口手写的 1618 条双语例句**——高中/四六级/考研/托福/日常英语 6 本主力词书例句 **100% 覆盖**（填空题、题面语境全量可用）；GRE/COCA/牛津进阶的生僻词尾部约 73%/74%/29%（暂未补）。另含 15 处释义手工订正（错字/乱码/截断）。词条任何修订（释义/音标/例句/词序）都会通过内容指纹自动同步进库，已有学习进度不受影响。
+
+## 设计文档
+
+架构分层、数据流与关键决策见 [DESIGN.md](DESIGN.md)。
 
 ## 开发
 

@@ -501,14 +501,14 @@ def test_compose_queue_recall_prefers_wrong_words(conn, sample_book):
 
 def test_forgetting_risk_report(conn, sample_book, scripted, monkeypatch):
     """stats 的临近遗忘：学过的词按 FSRS 记忆概率升序返回 TOP。"""
-    from duolinguo_cli.display import _forgetting_risk
+    from duolinguo_cli.stats import forgetting_risk
 
     # 学 4 个词（答对）
     scripted.script = ["correct"] * 4
     session.run_session(
         conn, sample_book, count=4, rng=random.Random(1), input_fn=scripted.input_fn
     )
-    risk = _forgetting_risk(conn, sample_book["id"], TODAY, limit=10)
+    risk = forgetting_risk(conn, sample_book["id"], TODAY, limit=10)
     assert 0 < len(risk) <= 10
     rs = [x["retrievability"] for x in risk]
     assert rs == sorted(rs)  # 升序：最危险的在前
@@ -558,7 +558,7 @@ def test_ask_returns_hint_count():
 
 def test_due_forecast_counts(conn, sample_book):
     """到期预报：逾期/今日/未来7天分布统计。"""
-    from duolinguo_cli.display import _due_forecast
+    from duolinguo_cli.stats import due_forecast
 
     words = db.fetch_new(conn, sample_book["id"], 6)
     today = db.today_str()
@@ -573,7 +573,7 @@ def test_due_forecast_counts(conn, sample_book):
     soon = (date.fromisoformat(today) + timedelta(days=2)).isoformat()
     db.upsert_progress(conn, words[3]["id"], "learning", 2.5, 2, 1, 0, soon, "2026-01-01")
     conn.commit()
-    fc = _due_forecast(conn, sample_book["id"], today)
+    fc = due_forecast(conn, sample_book["id"], today)
     assert fc["overdue"] == 1
     assert fc["today"] == 1
     assert dict(fc["days"]).get(soon) == 1
@@ -599,3 +599,43 @@ def test_feedback_shows_full_meaning(capsys):
     # 英译中：正确答案就是全义 → 以答案形式呈现，不重复附行
     q2 = quiz.build_question(words[0], words, quiz.MCQ_EN2ZH, rng=random.Random(2))
     assert q2.answer == words[0]["meaning"]
+
+
+# ---------------------------------------------------------------- 目标循环（session 层）
+
+
+def test_run_until_goal_meets_in_one_batch(conn, sample_book, scripted):
+    """目标在一批内达成 → 停止，answered=目标。"""
+    db.set_setting(conn, "daily_goal", "3")
+    conn.commit()
+    scripted.script = ["correct"] * 10
+    last = session.run_until_goal(
+        conn, sample_book, input_fn=scripted.input_fn, rng=random.Random(1)
+    )
+    row = db.get_daily(conn, TODAY)
+    assert row["answered"] == 3  # count=min(20, 剩余3)
+    assert last is not None and last.answered == 3
+
+
+def test_run_until_goal_stops_when_exhausted(conn, sample_book, scripted):
+    """词书学完（无新词/到期/今日召回）→ 自然停止。"""
+    db.set_setting(conn, "daily_goal", "100")
+    conn.commit()
+    scripted.script = ["correct"] * 30
+    session.run_until_goal(
+        conn, sample_book, input_fn=scripted.input_fn, rng=random.Random(1)
+    )
+    # 8 词全部学完即停（今日学过的不进召回池）
+    row = db.get_daily(conn, TODAY)
+    assert row["answered"] == 8
+
+
+def test_run_until_goal_quit_stops(conn, sample_book, scripted):
+    """q 退出 → 整个目标循环终止。"""
+    db.set_setting(conn, "daily_goal", "100")
+    conn.commit()
+    scripted.script = ["q"]
+    last = session.run_until_goal(
+        conn, sample_book, input_fn=scripted.input_fn, rng=random.Random(1)
+    )
+    assert last is not None and last.quit_early is True

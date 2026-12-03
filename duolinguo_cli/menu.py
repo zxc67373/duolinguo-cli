@@ -50,31 +50,12 @@ def _render_menu(conn) -> None:
 
 
 def _learn(conn, mode: str, input_fn) -> None:
-    """学习直到达成每日目标：按批出题（每批最多 20），达标/学完/q 才停。"""
+    """学习直到达成每日目标（目标循环在 session.run_until_goal）。"""
     book = _current_book(conn)
     if not book:
         display.console.print("[yellow]还没有词书，先按 5 导入词表[/]")
         return
-    while True:
-        today = db.today_str()
-        goal = gamify.get_goal(conn)
-        done = gamify.words_done_today(conn, today)
-        remaining = goal - done
-        # 已达标仍可加练一批（剩余未知时用默认批）；未达标按剩余量出题
-        count = min(config.DEFAULT_SESSION_COUNT, remaining) if remaining > 0 else (
-            config.DEFAULT_SESSION_COUNT
-        )
-        result = session.run_session(conn, book, mode=mode, count=count, input_fn=input_fn)
-        if result.quit_early:
-            break  # 用户主动退出，不再继续
-        done = gamify.words_done_today(conn, db.today_str())
-        if done >= gamify.get_goal(conn):
-            break  # 目标达成
-        if result.queued == 0:
-            break  # 没题可出（词书学完 / 无到期词）
-        display.console.print(
-            f"[dim]目标还差 {gamify.get_goal(conn) - done} 词，继续下一批…[/]"
-        )
+    session.run_until_goal(conn, book, mode=mode, input_fn=input_fn)
 
 
 def _switch_book(conn, input_fn) -> None:
@@ -162,9 +143,9 @@ def run_menu(conn=None, input_fn=input) -> None:
                 return
             try:
                 if choice == "1":
-                    _learn(conn, "learn", input_fn)
+                    _learn(conn, config.MODE_LEARN, input_fn)
                 elif choice == "2":
-                    _learn(conn, "review", input_fn)
+                    _learn(conn, config.MODE_REVIEW, input_fn)
                 elif choice == "3":
                     _switch_book(conn, input_fn)
                 elif choice == "4":
@@ -175,7 +156,7 @@ def run_menu(conn=None, input_fn=input) -> None:
                 elif choice == "6":
                     _settings(conn, input_fn)
                 elif choice == "7":
-                    _learn(conn, "wrong", input_fn)
+                    _learn(conn, config.MODE_WRONG, input_fn)
                 else:
                     display.console.print("[yellow]无效选择，请输入 0-7[/]")
             except (KeyboardInterrupt, EOFError):

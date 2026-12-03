@@ -63,11 +63,22 @@ def cli(ctx: click.Context) -> None:
 @click.option("--count", default=None, type=int, help="本次题目数量（默认 20）")
 @click.option("--book", "book_slug", default=None, help="指定词书 slug（默认当前词书）")
 @click.option("--goal", default=None, type=int, help="设置每日目标并保存")
-def learn(count: int | None, book_slug: str | None, goal: int | None) -> None:
+@click.option("--until-goal", is_flag=True, help="连续出题直到达成每日目标")
+def learn(
+    count: int | None, book_slug: str | None, goal: int | None, until_goal: bool
+) -> None:
     """开始今日学习（新词 + 到期复习）。"""
     conn = db.get_conn()
     try:
         book = _resolve_book(conn, book_slug)
+        if until_goal:
+            if goal is not None:
+                if goal < 1:
+                    raise click.ClickException("--goal 必须 ≥ 1")
+                db.set_setting(conn, "daily_goal", str(goal))
+                conn.commit()
+            session.run_until_goal(conn, book, mode=config.MODE_LEARN)
+            return
         _run(conn, book, mode="learn", count=count, goal=goal)
     finally:
         conn.close()
@@ -76,11 +87,15 @@ def learn(count: int | None, book_slug: str | None, goal: int | None) -> None:
 @cli.command()
 @click.option("--count", default=None, type=int, help="本次题目数量（默认 20）")
 @click.option("--book", "book_slug", default=None, help="指定词书 slug（默认当前词书）")
-def review(count: int | None, book_slug: str | None) -> None:
+@click.option("--until-goal", is_flag=True, help="连续出题直到达成每日目标")
+def review(count: int | None, book_slug: str | None, until_goal: bool) -> None:
     """只做到期复习（不学新词）。"""
     conn = db.get_conn()
     try:
         book = _resolve_book(conn, book_slug)
+        if until_goal:
+            session.run_until_goal(conn, book, mode=config.MODE_REVIEW)
+            return
         _run(conn, book, mode="review", count=count, goal=None)
     finally:
         conn.close()

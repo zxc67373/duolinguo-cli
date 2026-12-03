@@ -28,3 +28,8 @@ XP_UNIT_BONUS = 30  # 关卡完成
 
 # 学习会话
 DEFAULT_SESSION_COUNT = 20  # 默认一次会话的题目数
+
+# 会话模式（一致引用，避免散落的字符串字面量）
+MODE_LEARN = "learn"  # 新词 + 到期复习 + 历史召回
+MODE_REVIEW = "review"  # 只做到期复习
+MODE_WRONG = "wrong"  # 错题本专项重练
