@@ -124,7 +124,7 @@ def _settings(conn, input_fn) -> None:
     display.console.print(f"[green]已设置[/] {parts[0]} = {parts[1]}")
 
 
-def run_menu(conn=None, input_fn=input) -> None:
+def run_menu(conn=None, input_fn=session.robust_input) -> None:
     """进入交互主菜单，直到用户退出（0/q/Ctrl+C/EOF）。"""
     own_conn = conn is None
     if own_conn:

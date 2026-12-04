@@ -680,3 +680,34 @@ def test_safe_input_survives_decode_error():
     wrapped = safe_input(flaky)
     assert wrapped("请选择: ") == "ok"
     assert calls["n"] == 3  # 两次异常后成功
+
+
+def test_robust_input_multi_encoding(monkeypatch, capsys):
+    """输入解码兼容 UTF-8 与 GBK 终端字节；坏字节兜底不抛。"""
+    import io
+
+    from duolinguo_cli.session import robust_input
+
+    class FakeStdin:
+        def __init__(self, data):
+            self.buffer = io.BytesIO(data)
+
+    # UTF-8 字节
+    monkeypatch.setattr("sys.stdin", FakeStdin("你好\r\n".encode()))
+    assert robust_input("p> ") == "你好"
+    # GBK 字节（全角？= A3BF）→ 解码为「？」（后续 NFKC 归一化为 ?）
+    monkeypatch.setattr("sys.stdin", FakeStdin("？".encode("gbk") + b"\n"))
+    val = robust_input("p> ")
+    assert val == "？"
+    from duolinguo_cli.quiz import normalize
+
+    assert normalize(val) == "?"
+    # 非法字节兜底（latin-1 替换）不抛异常、不挂死
+    monkeypatch.setattr("sys.stdin", FakeStdin(b"\xff\xfe\n"))
+    assert isinstance(robust_input("p> "), str)
+    # EOF → EOFError（与原 input 一致）
+    monkeypatch.setattr("sys.stdin", FakeStdin(b""))
+    import pytest as _pytest
+
+    with _pytest.raises(EOFError):
+        robust_input("p> ")

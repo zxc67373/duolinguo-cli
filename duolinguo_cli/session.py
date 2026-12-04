@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 import sqlite3
+import sys
 from dataclasses import dataclass, field
 
 from . import config, db, display, gamify, quiz, srs, stats
@@ -13,8 +14,33 @@ class QuitSession(Exception):
     """用户输入 q 主动退出会话。"""
 
 
+def robust_input(prompt: str = "") -> str:
+    """多编码兼容的输入：按 UTF-8 → GB18030(GBK/GB2312) → Latin-1 兜底解码。
+
+    默认 input() 按 locale（通常 UTF-8）解码，GBK 终端/输入法送来的
+    中文标点（如全角 ？）会抛 UnicodeDecodeError。这里直接读原始字节
+    依次尝试解码——全角标点解码后由 NFKC 归一化继续正常处理。
+    EOF 时与原 input() 一致抛 EOFError。
+    """
+    if not hasattr(sys.stdin, "buffer"):
+        return input(prompt)  # 非常规 stdin（如测试替身）退回默认
+    print(prompt, end="", flush=True)
+    try:
+        raw = sys.stdin.buffer.readline()
+    except (OSError, ValueError):
+        return input("")
+    if raw == b"":
+        raise EOFError
+    for enc in ("utf-8", "gb18030"):
+        try:
+            return raw.decode(enc).rstrip("\r\n")
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("latin-1", errors="replace").rstrip("\r\n")
+
+
 def safe_input(input_fn):
-    """包装输入函数：终端字节解码失败（非 UTF-8 输入）时提示重输而非崩溃。"""
+    """包装输入函数：终端字节解码失败时提示重输而非崩溃（自定义 input_fn 的最后防线）。"""
 
     def wrapped(prompt):
         while True:
@@ -234,7 +260,7 @@ def run_session(
     count: int = config.DEFAULT_SESSION_COUNT,
     mode: str = config.MODE_LEARN,
     goal: int | None = None,
-    input_fn=input,
+    input_fn=robust_input,
     rng: random.Random | None = None,
 ) -> SessionResult:
     """跑一次完整学习会话，返回 SessionResult（进度实时落库）。"""
@@ -385,7 +411,7 @@ def run_until_goal(
     book: sqlite3.Row,
     *,
     mode: str = config.MODE_LEARN,
-    input_fn=input,
+    input_fn=robust_input,
     rng: random.Random | None = None,
 ) -> SessionResult | None:
     """连续出题直到达成每日目标：达标 / 无题可出 / q 退出才停。
