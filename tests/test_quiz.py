@@ -229,13 +229,20 @@ def test_hint_ladder_progressive_and_no_leak():
     assert ladder1[1].startswith("句子翻译")  # L2 才给翻译
     assert "word01" not in ladder1[2]  # L3 词形提示不含完整词
 
-    # 中译英/拼写：①音标 → ②挖空句 → ③首字母，任何一级不含完整答案词
-    for qt in (quiz.MCQ_ZH2EN, quiz.SPELLING):
-        q = quiz.build_question(words[0], words, qt, rng=RNG)
-        ladder = quiz.hint_ladder(q)
-        assert ladder[0].startswith("音标")
-        assert "______" in ladder[1]
-        assert all("word01" not in step for step in ladder)
+    # 拼写：①音标 → ②挖空句 …（音标是拼写的标准提示）
+    qs = quiz.build_question(words[0], words, quiz.SPELLING, rng=RNG)
+    ls = quiz.hint_ladder(qs)
+    assert ls[0].startswith("音标")
+    assert "______" in ls[1]
+    assert all("word01" not in step for step in ls)
+
+    # 中译英：①挖空句（音标≈直接出答案，排最后；上下文提示先起作用）
+    qz = quiz.build_question(words[0], words, quiz.MCQ_ZH2EN, rng=RNG)
+    lz = quiz.hint_ladder(qz)
+    assert "______" in lz[0]
+    assert lz[0] != lz[-2] and lz[-2].startswith("音标")  # 音标倒数第二
+    assert "首字母" in lz[-1]
+    assert all("word01" not in step for step in lz)
 
     # 填空（题面纯英文）：①句子翻译 → ②释义 → ③音标 → … → 首字母
     qc = quiz.build_question(words[0], words, quiz.CLOZE, rng=RNG)

@@ -160,7 +160,8 @@ def hint_ladder(q: Question) -> list[str]:
     """渐进提示阶梯（按题型）：第 n 次按 ? 给第 n 级，用尽为止。
 
     - 英译中：①英文例句 → ②句子翻译 → ③其他例句（原句）→ ④首字母+长度
-    - 中译英：①音标 → ②挖空句 → ③全部意思 → ④其他例句（挖空）→ ⑤首字母
+    - 中译英：①挖空句 → ②全部意思 → ③其他例句（挖空）→ ④音标 → ⑤首字母
+      （音标约等于直接给出单词，放到最后两级，让上下文提示先起作用）
     - 拼写：①音标 → ②挖空句 → ③其他例句（挖空）→ ④首字母
     - 例句填空：①句子翻译 → ②释义 → ③音标 → ④其他例句（挖空）→ ⑤首字母
     缺例句/音标/另例时自动跳过；除英译中外任何一级都不含完整答案词。
@@ -199,15 +200,16 @@ def hint_ladder(q: Question) -> list[str]:
     # 以下题型答案为单词 → 另例必须挖空
     more = _blanked_examples(others, word)
     if q.qtype == MCQ_ZH2EN:
+        # 中译英是四选一识别题：音标≈直接出答案，放到倒数第二级
         ladder = []
-        if phon:
-            ladder.append(f"音标 {phon}")
         if blanked:
             ladder.append(blanked)
         if meaning:
             ladder.append(f"全部意思：{meaning}")
         if more:
             ladder.append(more)
+        if phon:
+            ladder.append(f"音标 {phon}")
         ladder.append(form)
         return ladder
     if q.qtype == SPELLING:
