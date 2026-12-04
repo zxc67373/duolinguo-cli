@@ -146,13 +146,24 @@ def make_cloze(example: str, word: str) -> str | None:
     return pattern.sub("______", target_line, count=1)
 
 
+def _blanked_examples(others: list[str], word: str) -> str:
+    """另例提示：非英译中题型必须把目标词挖空（防答案泄露）。
+
+    仅采用能挖出空的句子（屈折变化等挖不出的直接跳过）。
+    """
+    pattern = re.compile(rf"\b{re.escape(word)}\b", re.IGNORECASE)
+    blanked = [pattern.sub("______", ln, count=1) for ln in others if pattern.search(ln)]
+    return "\n".join(f"另例：{b}" for b in blanked)
+
+
 def hint_ladder(q: Question) -> list[str]:
     """渐进提示阶梯（按题型）：第 n 次按 ? 给第 n 级，用尽为止。
 
-    - 英译中：①英文例句 → ②句子翻译 → ③其他例句 → ④首字母+长度
-    - 中译英/拼写：①音标 → ②挖空句 → ③其他例句 → ④首字母+长度
-    - 例句填空：①释义 → ②音标 → ③其他例句 → ④首字母+长度
-    缺例句/音标/另例时自动跳过对应级别。
+    - 英译中：①英文例句 → ②句子翻译 → ③其他例句（原句）→ ④首字母+长度
+    - 中译英：①音标 → ②挖空句 → ③全部意思 → ④其他例句（挖空）→ ⑤首字母
+    - 拼写：①音标 → ②挖空句 → ③其他例句（挖空）→ ④首字母
+    - 例句填空：①句子翻译 → ②释义 → ③音标 → ④其他例句（挖空）→ ⑤首字母
+    缺例句/音标/另例时自动跳过；除英译中外任何一级都不含完整答案词。
     """
     w = q.word
     word = w["word"]
@@ -168,9 +179,10 @@ def hint_ladder(q: Question) -> list[str]:
     sent_en = parts[0].strip() if parts else ""
     sent_zh = parts[1].strip() if len(parts) > 1 else ""
     blanked = make_cloze(example, word) or ""
-    more = "\n".join(f"另例：{ln}" for ln in others) if others else ""
 
     if q.qtype == MCQ_EN2ZH:
+        # 题干本身含答案词（选的是中文释义），另例可给原句作语境
+        more = "\n".join(f"另例：{ln}" for ln in others)
         ladder = []
         if sent_en:
             ladder.append(sent_en)
@@ -183,7 +195,22 @@ def hint_ladder(q: Question) -> list[str]:
             ladder.append(f"全部意思：{meaning}")
         ladder.append(form)
         return ladder
-    if q.qtype in (MCQ_ZH2EN, SPELLING):
+
+    # 以下题型答案为单词 → 另例必须挖空
+    more = _blanked_examples(others, word)
+    if q.qtype == MCQ_ZH2EN:
+        ladder = []
+        if phon:
+            ladder.append(f"音标 {phon}")
+        if blanked:
+            ladder.append(blanked)
+        if meaning:
+            ladder.append(f"全部意思：{meaning}")
+        if more:
+            ladder.append(more)
+        ladder.append(form)
+        return ladder
+    if q.qtype == SPELLING:
         ladder = []
         if phon:
             ladder.append(f"音标 {phon}")
@@ -191,12 +218,9 @@ def hint_ladder(q: Question) -> list[str]:
             ladder.append(blanked)
         if more:
             ladder.append(more)
-        # 中译英题干只有单个义项 → 补全词的全部意思（拼写题题面本就是全义，跳过）
-        if q.qtype == MCQ_ZH2EN and meaning:
-            ladder.append(f"全部意思：{meaning}")
         ladder.append(form)
         return ladder
-    # CLOZE：题面只有纯英文 → 首级提示给句子翻译，其后释义/音标/另例/词形
+    # CLOZE：题面纯英文 → 首级翻译，其后释义/音标/挖空另例/词形
     ladder = []
     if sent_zh:
         ladder.append(f"句子翻译：{sent_zh}")

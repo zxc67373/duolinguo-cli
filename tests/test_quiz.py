@@ -348,7 +348,9 @@ def test_multi_line_example_cloze_and_hints():
 
     ladder = quiz.hint_ladder(qz)
     more_idx = next(i for i, s in enumerate(ladder) if s.startswith("另例："))
-    assert "He will word01" in ladder[more_idx]  # 另例完整给出（含词）
+    # 填空题为单词答案是：另例必须挖空（修复 responsible 案例的泄题）
+    assert "He will ______" in ladder[more_idx]
+    assert all("word01" not in s for s in ladder)  # 任何一级都不含完整答案词
     assert "word01" not in ladder[-1]  # 词形仍在最后且不泄答案
 
     # 英译中同样有另例级
@@ -479,3 +481,19 @@ def test_sample_type_pair_adaptive_distribution():
     # 题对永远 2 种不重复
     pair = quiz.sample_type_pair(quiz.adaptive_type_weights(None), rng)
     assert len(pair) == 2 and len(set(pair)) == 2
+
+
+def test_multi_line_hints_never_leak_answer_word():
+    """中译英/拼写：多行另例也必须挖空（responsible 泄题回归）。"""
+    words = make_words(8)
+    words[0]["word"] = "responsible"
+    words[0]["meaning"] = "adj. 1. 责任的 2. 可靠的，可信赖的"
+    words[0]["example"] = (
+        "He is responsible for the office.  他负责这个办公室。\n"
+        "Her department is responsible for the reports.  她的部门负责报告。\n"
+        "They are responsible to the board.  他们对董事会负责。"
+    )
+    for qt in (quiz.MCQ_ZH2EN, quiz.SPELLING):
+        q = quiz.build_question(words[0], words, qt, rng=RNG)
+        for step in quiz.hint_ladder(q):
+            assert "responsible" not in step.lower(), f"{qt} 泄题: {step}"
