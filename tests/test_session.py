@@ -663,3 +663,20 @@ def test_session_type_pair_adapts_to_accuracy(conn, sample_book, scripted):
         if set(result.types) & set(qz.EASY_TYPES):
             easy_hits += 1
     assert easy_hits >= 17  # 20 次里至少 85% 含识别题
+
+
+def test_safe_input_survives_decode_error():
+    """终端输入非 UTF-8（UnicodeDecodeError）→ 提示重输，不崩溃。"""
+    from duolinguo_cli.session import safe_input
+
+    calls = {"n": 0}
+
+    def flaky(prompt):
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise UnicodeDecodeError("utf-8", b"\xff\xfe", 0, 1, "invalid")
+        return "ok"
+
+    wrapped = safe_input(flaky)
+    assert wrapped("请选择: ") == "ok"
+    assert calls["n"] == 3  # 两次异常后成功

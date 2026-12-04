@@ -219,3 +219,17 @@ def test_menu_wrong_drill_no_wrong_words(builtinless_conn, monkeypatch):
     )
     builtinless_conn.commit()
     run_menu(builtinless_conn, ["7", "0"], monkeypatch)  # 不崩即通过
+
+
+def test_menu_survives_decode_error(builtinless_conn):
+    """菜单输入遇到非 UTF-8 字节 → 提示后继续，不崩溃。"""
+    calls = {"n": 0}
+
+    def flaky(prompt):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise UnicodeDecodeError("utf-8", b"\xff\xfe", 0, 1, "invalid")
+        return "0"  # 重输后退出
+
+    menu.run_menu(conn=builtinless_conn, input_fn=flaky)
+    assert calls["n"] == 2

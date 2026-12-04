@@ -129,6 +129,7 @@ def run_menu(conn=None, input_fn=input) -> None:
     own_conn = conn is None
     if own_conn:
         conn = db.get_conn()
+    input_fn = session.safe_input(input_fn)  # 非 UTF-8 输入不崩
     try:
         books.ensure_builtins(conn)
         while True:

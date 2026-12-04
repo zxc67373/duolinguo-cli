@@ -13,6 +13,21 @@ class QuitSession(Exception):
     """用户输入 q 主动退出会话。"""
 
 
+def safe_input(input_fn):
+    """包装输入函数：终端字节解码失败（非 UTF-8 输入）时提示重输而非崩溃。"""
+
+    def wrapped(prompt):
+        while True:
+            try:
+                return input_fn(prompt)
+            except UnicodeDecodeError:
+                display.console.print(
+                    "[yellow]输入编码异常（终端解码失败），请重新输入[/]"
+                )
+
+    return wrapped
+
+
 @dataclass
 class SessionResult:
     """一次会话的结果汇总。"""
@@ -224,6 +239,7 @@ def run_session(
 ) -> SessionResult:
     """跑一次完整学习会话，返回 SessionResult（进度实时落库）。"""
     rng = rng or random.Random()
+    input_fn = safe_input(input_fn)
     today = db.today_str()
 
     if goal is not None:
